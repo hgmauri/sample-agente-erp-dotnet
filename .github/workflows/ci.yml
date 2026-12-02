@@ -24,8 +24,9 @@ jobs:
       - name: Pacotes vulneráveis (inclui transitivos)
         run: dotnet list sample-agente-erp-dotnet.slnx package --vulnerable --include-transitive
 
-      # Sobe ERP simulado, API de dados e assistente (com o modelo simulado) e roda os cenários
-      - name: Cenários de segurança
+      # Sobe ERP simulado, API de dados e assistente (com o modelo simulado),
+      # roda os cenários de segurança e a avaliação do agente
+      - name: Cenários de segurança e avaliação do agente
         run: |
           dotnet run --project src/Erp.Simulado -c Release --no-build --urls http://localhost:5401 &
           dotnet run --project src/Dados.Api -c Release --no-build --urls http://localhost:5400 &
@@ -35,3 +36,17 @@ jobs:
             sleep 1
           done
           dotnet run --project src/Cenarios -c Release --no-build
+          dotnet run --project src/Avaliacao -c Release --no-build -- http://localhost:5400/ resultados-avaliacao
+
+      # Relatório HTML da avaliação (gerado mesmo quando a avaliação reprova)
+      - name: Relatório da avaliação
+        if: always()
+        run: |
+          dotnet tool install --global Microsoft.Extensions.AI.Evaluation.Console --version 10.11.0
+          aieval report --path resultados-avaliacao --output relatorio-avaliacao.html
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: relatorio-avaliacao
+          path: relatorio-avaliacao.html
