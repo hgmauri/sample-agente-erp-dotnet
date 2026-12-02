@@ -5,5 +5,6 @@
     <Project Path="src/Dados.Api/Dados.Api.csproj" />
     <Project Path="src/Assistente.Api/Assistente.Api.csproj" />
     <Project Path="src/Cenarios/Cenarios.csproj" />
+    <Project Path="src/Avaliacao/Avaliacao.csproj" />
   </Folder>
 </Solution>

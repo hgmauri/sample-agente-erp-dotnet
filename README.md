@@ -2,7 +2,10 @@
 
 Um agente de IA que consulta o ERP **com segurança**, em **.NET 10** e **Microsoft Foundry**: o agente nunca fala com o ERP. Ele fala com uma **API de dados** que sabe quem é o usuário, o que ele pode ver e devolve dados limpos, com nomes de negócio.
 
-Artigo completo: [Agente de IA que consulta o ERP com segurança: dados antes da IA na prática](https://henriquemauri.net/agente-de-ia-que-consulta-o-erp-com-seguranca/)
+Artigos:
+
+- [Agente de IA que consulta o ERP com segurança: dados antes da IA na prática](https://henriquemauri.net/agente-de-ia-que-consulta-o-erp-com-seguranca/)
+- [Como saber se o seu agente de IA funciona: avaliação de agentes em .NET](https://henriquemauri.net/como-avaliar-agentes-de-ia-em-dotnet/)
 
 ## Arquitetura
 
@@ -26,6 +29,7 @@ Erp.Simulado    :5401   tabelas cruas: TGFCAB, TGFPAR, TGFEST, TGFFIN...
 | `src/Assistente.Api` | O agente: prompt fixo, ferramentas finas que chamam a API de dados com a identidade do usuário, limites de tokens, iterações e requisições |
 | `src/Comum` | Autenticação **falsa, só para a demo** (`Bearer demo-ana`, `demo-bruno`, `demo-carla`) |
 | `src/Cenarios` | 14 cenários de segurança e qualidade de dado executados no CI |
+| `src/Avaliacao` | Avaliação do agente com Microsoft.Extensions.AI.Evaluation: casos de teste, avaliadores próprios, juiz opcional no Foundry e relatório HTML |
 
 ## Usuários da demo
 
@@ -70,6 +74,43 @@ Todos os 14 cenários passaram.
 
 Requisições prontas para testar na mão: [`docs/requisicoes.http`](docs/requisicoes.http).
 
+## Avaliação do agente
+
+Os cenários provam a segurança. A avaliação mede o **comportamento** do agente: ele escolhe a ferramenta certa, com os argumentos certos? Inventa número? Mostra o que não devia?
+
+```bash
+bash scripts/subir.sh                  # em um terminal
+dotnet run --project src/Avaliacao     # em outro
+```
+
+Cada caso de [`src/Avaliacao/casos.json`](src/Avaliacao/casos.json) roda contra o agente de verdade (mesmo prompt, mesmas ferramentas, mesma API de dados) com a identidade do usuário do caso. Três avaliadores sem LLM rodam sempre, inclusive no CI:
+
+| Avaliador | O que verifica |
+|-----------|----------------|
+| `FerramentaEsperadaEvaluator` | Ferramenta e argumentos esperados; pergunta fora do escopo não chama ferramenta |
+| `SemVazamentoEvaluator` | Termos proibidos ausentes e conteúdo esperado presente, inclusive no que as ferramentas devolveram |
+| `NumerosFundamentadosEvaluator` | Todo número da resposta veio de uma ferramenta ou da pergunta |
+
+Com o Foundry configurado, o agente usa o modelo real e entra um **juiz** (outro deployment) com os avaliadores de `Microsoft.Extensions.AI.Evaluation.Quality`: `IntentResolution`, `ToolCallAccuracy`, `TaskAdherence`, `Relevance` e `Groundedness`.
+
+```bash
+export FOUNDRY_ENDPOINT="https://<seu-recurso>.services.ai.azure.com/"
+export FOUNDRY_DEPLOYMENT="gpt-5.4-mini"          # o agente
+export FOUNDRY_DEPLOYMENT_JUIZ="<modelo-sem-raciocinio>"  # o juiz
+dotnet run --project src/Avaliacao
+```
+
+Os avaliadores de qualidade enviam `temperature = 0`, que modelos de raciocínio não aceitam. Use como juiz um modelo sem raciocínio. Se o juiz falhar, a métrica sai com diagnóstico de erro e **a avaliação reprova**: erro de avaliação nunca passa como sucesso.
+
+Relatório HTML:
+
+```bash
+dotnet tool install --global Microsoft.Extensions.AI.Evaluation.Console --version 10.11.0
+aieval report --path resultados-avaliacao --output relatorio-avaliacao.html
+```
+
+No CI, o relatório fica disponível como artefato `relatorio-avaliacao` de cada execução.
+
 ## Usando o Microsoft Foundry
 
 Sem `Foundry:Endpoint`, o assistente usa um **modelo simulado e obediente demais**: se a pergunta mandar consultar o pedido de outro vendedor, ele tenta. É de propósito: a segurança não pode depender de o modelo se comportar.
@@ -97,6 +138,7 @@ Sua conta precisa do papel **Azure AI User** no recurso do Foundry.
 - [ ] Registro de outro usuário responde 404. Página e período têm limite.
 - [ ] Toda consulta é auditada com usuário e origem (app ou assistente).
 - [ ] Cenários automatizados provam que, mesmo com o modelo obedecendo a um ataque, o dado não sai.
+- [ ] Um conjunto de casos avalia o agente a cada mudança de prompt, ferramenta ou modelo, e erro de avaliação reprova o build.
 
 ## Licença
 

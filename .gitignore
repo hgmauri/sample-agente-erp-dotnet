@@ -4,3 +4,5 @@ obj/
 *.user
 .idea/
 appsettings.Development.json
+resultados-avaliacao/
+relatorio-avaliacao.html
